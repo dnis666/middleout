@@ -5,6 +5,9 @@ const pack = el('pack'), restore = el('restore'), save = el('save');
 const status = el('status'), progress = el('progress'), media = el('media');
 const stereo = el('stereo'), player = el('player');
 const bytes = n => n.toLocaleString('en-US') + (n === 1 ? ' byte' : ' bytes');
+const cancel = el('cancel'), direct = el('direct'), directOption = el('directOption');
+const canSaveDirectly = typeof window.showSaveFilePicker === 'function' &&
+  typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function';
 let active;
 
 async function prepareOffline() {
@@ -50,7 +53,7 @@ function clearSelection() {
   active?.codec.close();
   active = null;
   delete player.dataset.frame;
-  for (const node of [save, pack, restore, progress, el('options'), el('dimensions'), el('preview'), player, media]) {
+  for (const node of [save, pack, restore, progress, cancel, directOption, el('options'), el('dimensions'), el('preview'), player, media]) {
     node.hidden = true;
   }
   el('error').textContent = el('playbackError').textContent = '';
@@ -79,13 +82,14 @@ async function select(file) {
       }
     }
     if (job !== active) return;
+    directOption.hidden = !canSaveDirectly;
     if (!job.info) {
       el('options').hidden = pack.hidden = false;
       status.textContent = 'PCM WAV is detected automatically.';
       return;
     }
     sizes(job.info.original, file.size);
-    status.textContent = 'Ready to restore';
+    status.textContent = job.info.kind === 'file' ? 'No supported media detected. Ready to restore.' : 'Ready to restore';
     restore.hidden = false;
     if (['audio', 'video', 'stereo'].includes(job.info.kind)) preview(job);
   } catch (error) {
@@ -113,42 +117,61 @@ function videoSettings(file) {
 async function run(job) {
   const {file, codec, info} = job;
   const action = info ? restore : pack;
-  const label = info ? 'Restoring' : 'Packing';
-  const onProgress = ({done, total}) => {
-    if (job !== active || !total) return;
+  const label = info ? 'Restoring' : 'Compressing';
+  const base = file.name.replace(/\.mo$/i, '') || 'restored';
+  const name = info ? (info.name || (info.kind === 'stereo' && !base.includes('.') ? base + '.rgb' : base)) : file.name + '.mo';
+  const onProgress = ({done, total, finishing}) => {
+    if (job !== active) return;
+    if (finishing) cancel.hidden = true;
+    if (!total) return;
     progress.max = total;
     progress.value = done;
     status.textContent = label + ' · ' + Math.floor(done / total * 100) + '%';
   };
   el('error').textContent = '';
   action.disabled = true;
-  el('options').hidden = true;
+  directOption.hidden = el('options').hidden = true;
   progress.removeAttribute('value');
   progress.hidden = false;
   status.textContent = label + '…';
   try {
     if (player.hasAttribute('data-frame')) job.stop?.();
     media.pause();
+    const video = !info && stereo.checked ? videoSettings(file) : undefined;
+    const destination = canSaveDirectly && direct.checked
+      ? await window.showSaveFilePicker({suggestedName:name})
+      : undefined;
+    if (job !== active) return;
+    cancel.hidden = false;
     const output = info
-      ? await codec.restore(file, {onProgress})
-      : await codec.pack(file, {video: stereo.checked ? videoSettings(file) : undefined, onProgress});
+      ? await codec.restore(file, {onProgress, destination})
+      : await codec.pack(file, {video, onProgress, destination});
     if (job !== active) return;
     window.__middleoutMemory = codec.memoryBytes;
     sizes(info ? output.size : file.size, info ? file.size : output.size);
-    save.href = URL.createObjectURL(output);
-    save.download = info ? (info.name || file.name.replace(/\.mo$/i, '') || 'restored') : file.name + '.mo';
-    save.textContent = info ? 'Save restored file' : 'Save .mo';
-    save.hidden = false;
     action.hidden = true;
-    status.textContent = info ? 'Restored and verified' : 'Archive ready';
+    if (destination) {
+      status.textContent = (info ? 'Restored and saved to ' : 'Saved to ') + output.name;
+    } else {
+      save.href = URL.createObjectURL(output);
+      save.download = name;
+      save.textContent = info ? 'Save restored file' : 'Save .mo';
+      save.hidden = false;
+      status.textContent = info ? 'Restored and verified' : 'Archive ready';
+    }
   } catch (error) {
     if (job !== active) return;
-    status.textContent = info ? 'Restore failed' : 'Packing failed';
-    el('error').textContent = error.message;
+    if (error.name === 'AbortError') {
+      status.textContent = 'Cancelled';
+    } else {
+      status.textContent = info ? 'Restore failed' : 'Compression failed';
+      el('error').textContent = error.name === 'QuotaExceededError' ? 'Insufficient disk space.' : error.message;
+    }
+    directOption.hidden = !canSaveDirectly;
     el('options').hidden = !!info;
   } finally {
     if (job === active) {
-      progress.hidden = true;
+      cancel.hidden = progress.hidden = true;
       action.disabled = false;
     }
   }
@@ -175,9 +198,19 @@ window.addEventListener('drop', event => {
 });
 stereo.onchange = () => {
   el('dimensions').hidden = !stereo.checked;
-  status.textContent = stereo.checked ? 'Packing as raw stereo RGB24' : 'PCM WAV is detected automatically.';
+  status.textContent = stereo.checked ? 'Raw stereo RGB24 selected' : 'PCM WAV is detected automatically.';
 };
 pack.onclick = restore.onclick = () => run(active);
+cancel.onclick = async () => {
+  const {file} = active;
+  const raw = stereo.checked, full = el('fullSearch').checked;
+  await select(file);
+  if (active?.file !== file) return;
+  stereo.checked = raw;
+  el('fullSearch').checked = full;
+  el('dimensions').hidden = !raw;
+  status.textContent = 'Cancelled';
+};
 
 async function preview(job) {
   const {file, info, codec} = job;

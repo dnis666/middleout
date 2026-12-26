@@ -5,7 +5,7 @@ const TILE: usize = 16;
 
 pub(crate) fn predicted_len(width: usize, height: usize, kind: u8) -> Option<usize> {
     let entry = match kind {
-        1 => 0,
+        1 | 4 => 0,
         2 => 2,
         3 => 1,
         _ => return None,
@@ -18,10 +18,16 @@ pub(crate) fn predicted_len(width: usize, height: usize, kind: u8) -> Option<usi
     raw.checked_add(tiles * entry)
 }
 
-fn planes(rgb: &[u8]) -> Vec<u8> {
+fn planes(rgb: &[u8], kind: u8) -> Vec<u8> {
     let n = rgb.len() / 3;
     let mut data = vec![0; rgb.len()];
     for (i, pixel) in rgb.chunks_exact(3).enumerate() {
+        if kind == 4 {
+            data[i] = pixel[0];
+            data[n + i] = pixel[1];
+            data[2 * n + i] = pixel[2];
+            continue;
+        }
         let g = pixel[1];
         data[i] = g;
         data[n + i] = pixel[0].wrapping_sub(g).wrapping_add(128);
@@ -169,7 +175,7 @@ pub(crate) fn forward(src: &[u8], width: usize, kind: u8, reference: Option<&[u8
     let len = predicted_len(width, height, kind).expect("validated RGB24 view");
     let mut data = vec![0; len];
     let (map, codes) = data.split_at_mut(len - src.len());
-    let src = planes(src);
+    let src = planes(src, kind);
     for (plane, out) in src.chunks_exact(n).zip(codes.chunks_exact_mut(n)) {
         for (i, row) in out.chunks_exact_mut(width).enumerate() {
             for (x, code) in row.iter_mut().enumerate() {
@@ -178,10 +184,10 @@ pub(crate) fn forward(src: &[u8], width: usize, kind: u8, reference: Option<&[u8
             }
         }
     }
-    if kind == 1 {
+    if matches!(kind, 1 | 4) {
         return data;
     }
-    let reference = planes(reference.expect("reference required by predictor"));
+    let reference = planes(reference.expect("reference required by predictor"), kind);
     let mut prior = (0, 0);
     for (tile, entry) in
         tiles(width, height).zip(map.chunks_exact_mut(if kind == 2 { 2 } else { 1 }))
@@ -236,19 +242,20 @@ pub(crate) fn inverse(
         return Err(invalid("invalid RGB24 prediction length or kind"));
     }
     let n = width * height;
-    let reference = if kind == 1 {
+    let reference = if matches!(kind, 1 | 4) {
         Vec::new()
     } else {
         planes(
             reference
                 .filter(|r| r.len() == n * 3)
                 .ok_or_else(|| invalid("missing or invalid prediction reference"))?,
+            kind,
         )
     };
     let (mut map, codes) = data.split_at(data.len() - 3 * n);
     let mut decoded = vec![0; 3 * n];
     for tile in tiles(width, height) {
-        let (other, referenced) = if kind == 1 {
+        let (other, referenced) = if matches!(kind, 1 | 4) {
             (0, 0)
         } else {
             let (entry, tail) = map.split_at(if kind == 2 { 2 } else { 1 });
@@ -289,6 +296,10 @@ pub(crate) fn inverse(
     }
     let mut rgb = Vec::with_capacity(n * 3);
     for i in 0..n {
+        if kind == 4 {
+            rgb.extend([decoded[i], decoded[n + i], decoded[2 * n + i]]);
+            continue;
+        }
         let g = decoded[i];
         rgb.extend([
             decoded[n + i].wrapping_add(g).wrapping_sub(128),
@@ -323,8 +334,8 @@ mod tests {
             for p in other.iter_mut().step_by(11) {
                 *p ^= 255;
             }
-            for kind in 1..=3 {
-                let reference = (kind != 1).then_some(other.as_slice());
+            for kind in 1..=4 {
+                let reference = matches!(kind, 2 | 3).then_some(other.as_slice());
                 let data = forward(&input, w, kind, reference);
                 assert_eq!(Some(data.len()), predicted_len(w, h, kind));
                 assert_eq!(inverse(&data, w, h, kind, reference).unwrap(), input);

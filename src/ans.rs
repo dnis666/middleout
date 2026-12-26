@@ -6,7 +6,7 @@ const LOW: u32 = 1 << 23;
 const MODELS: usize = 24;
 
 #[inline]
-fn context(data: &[u8], i: usize, width: usize, plane_size: usize) -> usize {
+fn context(data: &[u8], i: usize, width: usize, plane_size: usize, rgb: bool) -> usize {
     let channel = i / plane_size;
     let p = i % plane_size;
     let left = if !p.is_multiple_of(width) {
@@ -15,7 +15,18 @@ fn context(data: &[u8], i: usize, width: usize, plane_size: usize) -> usize {
         0
     };
     let above = if p >= width { data[i - width] } else { 0 };
-    let energy = (u32::from(left) + u32::from(above)) / 2;
+    let sum = u32::from(left) + u32::from(above);
+    let energy = if rgb {
+        let west = if p % width >= 2 { data[i - 2] } else { 0 };
+        let north = if p >= 2 * width {
+            data[i - 2 * width]
+        } else {
+            0
+        };
+        (sum + u32::from(west) + u32::from(north)) / 4
+    } else {
+        sum / 2
+    };
     8 * channel + (energy + 1).ilog2().min(7) as usize
 }
 
@@ -44,13 +55,13 @@ fn frequencies(counts: &[u32; 256]) -> [u32; 256] {
     f
 }
 
-pub(crate) fn encode(input: &[u8], width: usize, height: usize) -> Vec<u8> {
+pub(crate) fn encode(input: &[u8], width: usize, height: usize, rgb: bool) -> Vec<u8> {
     let plane_size = width * height;
     let (map, data) = input.split_at(input.len() - 3 * plane_size);
     let mut counts = [[0; 256]; MODELS];
     let mut classes = Vec::with_capacity(data.len());
     for (i, &v) in data.iter().enumerate() {
-        let class = context(data, i, width, plane_size);
+        let class = context(data, i, width, plane_size, rgb);
         counts[class][v as usize] += 1;
         classes.push(class as u8);
     }
@@ -117,6 +128,7 @@ pub(crate) fn decode(
     len: usize,
     width: usize,
     height: usize,
+    rgb: bool,
 ) -> io::Result<Vec<u8>> {
     let plane_size = width * height;
     let side = len - 3 * plane_size;
@@ -182,7 +194,7 @@ pub(crate) fn decode(
         return Err(invalid("bad initial rANS state"));
     }
     for i in 0..data.len() {
-        let class = context(data, i, width, plane_size);
+        let class = context(data, i, width, plane_size, rgb);
         let slot = state % SCALE;
         let v = lookup[class][slot as usize];
         data[i] = v;
@@ -202,18 +214,28 @@ pub(crate) fn decode(
 mod tests {
     use super::*;
     #[test]
+    fn rgb_activity_has_no_cross_plane_or_row_history() {
+        let input = [255; 60];
+        assert_eq!(context(&input, 20, 5, 20, true), 8);
+        assert_eq!(context(&input, 25, 5, 20, true), 14);
+        assert_eq!(context(&input, 26, 5, 20, true), 15);
+        let packed = encode(&input, 5, 4, true);
+        assert_eq!(decode(&packed, input.len(), 5, 4, true).unwrap(), input);
+    }
+
+    #[test]
     fn maps_activity_classes_and_bad_streams() {
         for value in [0, 255, 129] {
             let mut src = vec![value; 7 + 3 * 101 * 47];
             for (i, b) in src[400..3000].iter_mut().enumerate() {
                 *b = (i * (i + 31) / 7) as u8;
             }
-            let packed = encode(&src, 101, 47);
-            assert_eq!(decode(&packed, src.len(), 101, 47).unwrap(), src);
+            let packed = encode(&src, 101, 47, false);
+            assert_eq!(decode(&packed, src.len(), 101, 47, false).unwrap(), src);
             for cut in [0, 8, packed.len() / 2, packed.len() - 1] {
-                assert!(decode(&packed[..cut], src.len(), 101, 47).is_err());
+                assert!(decode(&packed[..cut], src.len(), 101, 47, false).is_err());
             }
-            assert!(decode(&[0; 50], src.len(), 101, 47).is_err());
+            assert!(decode(&[0; 50], src.len(), 101, 47, false).is_err());
         }
     }
 }

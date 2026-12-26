@@ -1,6 +1,7 @@
 const reader = new FileReaderSync();
 let wasm, input, key, active, disk, reply, error, bytesRead, lastProgress;
-let header, headerStart, byteArchive, ioError;
+let header, headerStart, byteArchive, ioError, port, available;
+const insufficient = 'Insufficient browser storage. Free space or choose a direct destination.';
 function memory(ptr, len) {
   return new Uint8Array(wasm.memory.buffer, ptr, len);
 }
@@ -27,7 +28,7 @@ const io = {
       ioError = e;
       return -1;
     }
-    if (disk && performance.now() - lastProgress > 200) {
+    if ((disk || port) && performance.now() - lastProgress > 200) {
       lastProgress = performance.now();
       postMessage({id: active, progress: {done: start + count, total: input.size}});
     }
@@ -35,7 +36,20 @@ const io = {
   },
   write_at(offset, ptr, count) {
     try {
-      return disk.write(memory(ptr, count), {at: Number(offset)});
+      const position = Number(offset);
+      if (port) {
+        const data = memory(ptr, count).slice();
+        const ack = new Promise(resolve => {
+          port.onmessage = event => {
+            if (event.data) ioError = Error(event.data);
+            resolve(event.data ? -1 : count);
+          };
+        });
+        port.postMessage({type:'write', position, data}, [data.buffer]);
+        return ack;
+      }
+      if (position + count > available) throw Error(insufficient);
+      return disk.write(memory(ptr, count), {at: position});
     } catch (e) {
       ioError = e;
       return -1;
@@ -44,6 +58,8 @@ const io = {
   output(ptr, len) { reply = memory(ptr, len).slice(); },
   failure(ptr, len) { error = new TextDecoder().decode(memory(ptr, len)); }
 };
+const canSuspend = typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function';
+if (canSuspend) io.write_at = new WebAssembly.Suspending(io.write_at);
 const ready = fetch(new URL('./middleout.wasm', import.meta.url))
   .then(res => res.arrayBuffer()).then(bytes => WebAssembly.instantiate(bytes, {io}))
   .then(({instance}) => { wasm = instance.exports; });
@@ -87,15 +103,45 @@ async function cleanup() {
 }
 const cleaned = cleanup().catch(() => {});
 
+async function encodeOrRestore(task) {
+  lastProgress = -Infinity;
+  const v = task.video;
+  const flags = (v?.temporal !== false ? 1 : 0) | (v?.cross !== false ? 2 : 0) | (v?.fullSearch ? 0 : 4);
+  error = ioError = null;
+  const convert = canSuspend ? WebAssembly.promising(wasm.convert) : wasm.convert;
+  const ok = await convert(BigInt(input.size), task.op === 'restore' ? 1 : v ? 2 : 0,
+    v?.width || 0, v?.height || 0, v?.fps || 0, flags);
+  if (!ok) throw ioError || Error(error || 'Codec failed');
+}
+
 async function convert(task) {
+  if (task.port) {
+    if (!canSuspend) throw Error('Direct saving is unavailable in this worker.');
+    port = task.port;
+    try {
+      await encodeOrRestore(task);
+      postMessage({id: active, progress: {done:input.size, total:input.size, finishing:true}});
+    } finally {
+      port.close();
+      port = null;
+      key = null;
+    }
+    return;
+  }
   if (!navigator.storage?.getDirectory) throw Error('This browser lacks origin-private file storage');
   await cleaned;
+  const {quota, usage} = await navigator.storage.estimate();
+  if (!Number.isFinite(quota - usage)) throw Error('Cannot determine available browser storage.');
+  available = Math.max(0, quota - usage);
+  const minimum = task.op === 'restore' ? describe().original : 10;
+  if (minimum > available) throw Error(insufficient);
   const root = await navigator.storage.getDirectory();
   const write = async () => {
     try {
       return await writeOutput(task, root);
     } catch (e) {
       await root.removeEntry(task.dir, {recursive:true}).catch(() => {});
+      if (e.name === 'QuotaExceededError') throw Error(insufficient);
       throw e;
     }
   };
@@ -114,13 +160,9 @@ async function writeOutput(task, root) {
   const file = await dir.getFileHandle(valid ? task.name : 'output', {create: true});
   if (!file.createSyncAccessHandle) throw Error('This browser lacks disk-backed worker output');
   disk = await file.createSyncAccessHandle();
-  lastProgress = -Infinity;
-  const v = task.video;
   try {
     disk.truncate(0);
-    const flags = (v?.temporal !== false ? 1 : 0) | (v?.cross !== false ? 2 : 0) | (v?.fullSearch ? 0 : 4);
-    call('convert', BigInt(input.size), task.op === 'restore' ? 1 : v ? 2 : 0,
-      v?.width || 0, v?.height || 0, v?.fps || 0, flags);
+    await encodeOrRestore(task);
     disk.flush();
   } finally {
     disk.close();

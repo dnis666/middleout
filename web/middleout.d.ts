@@ -4,7 +4,8 @@ export type ArchiveInfo = { original: number; archive: number; mime: string } & 
 );
 
 export interface ConversionOptions {
-  onProgress?: (progress: { done: number; total: number }) => void;
+  destination?: FileSystemFileHandle;
+  onProgress?: (progress: { done: number; total: number; finishing?: boolean }) => void;
 }
 
 export interface PackOptions extends ConversionOptions {

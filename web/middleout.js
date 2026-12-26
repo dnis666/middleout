@@ -52,13 +52,42 @@ export class MiddleOut {
     const id = ++this.#id;
     return new Promise((resolve, reject) => {
       this.#pending.set(id, {resolve, reject, onProgress});
-      this.#worker.postMessage({id, op, file, key, ...args});
+      this.#worker.postMessage({id, op, file, key, ...args}, args.port ? [args.port] : []);
     });
   }
 
-  async #convert(op, file, {onProgress, video} = {}) {
+  async #direct(op, file, video, destination, onProgress) {
+    if (!WebAssembly.Suspending || !WebAssembly.promising)
+      throw Error('Direct saving is unavailable in this browser. Use the download option.');
+    const existing = await destination.getFile();
+    if (file.name === existing.name && file.size === existing.size && file.lastModified === existing.lastModified)
+      throw Error('Choose a different file to protect the original.');
+    const writer = await destination.createWritable();
+    const {port1, port2} = new MessageChannel();
+    port1.onmessage = async ({data}) => {
+      try {
+        await writer.write(data);
+        port1.postMessage(null);
+      } catch (error) {
+        port1.postMessage(error.name === 'QuotaExceededError' ? 'Insufficient disk space.' : error.message || 'Write failed');
+      }
+    };
+    try {
+      await this.#request(op, file, {video, port:port2}, onProgress);
+      await writer.close();
+      return await destination.getFile();
+    } catch (error) {
+      await writer.abort().catch(() => {});
+      throw error;
+    } finally {
+      port1.close();
+    }
+  }
+
+  async #convert(op, file, {onProgress, video, destination} = {}) {
     if (video && (![video.width,video.height,video.fps].every(n => Number.isInteger(n) && n>0 && n<=16384)
         || video.fps > 1000)) throw Error('Expected positive integer dimensions and frame rate up to 1000');
+    if (destination) return this.#direct(op, file, video, destination, onProgress);
     const dir = 'middleout-output-' + crypto.randomUUID();
     this.#dirs.push(dir);
     const name = op === 'pack' ? file.name + '.mo' : file.name.replace(/\.mo$/i, '') || 'restored';

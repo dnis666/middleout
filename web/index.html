@@ -31,9 +31,9 @@
       </div>
     </section>
 
-    <section class="workspace" aria-label="Pack or restore">
+    <section class="workspace" aria-label="Compress or restore">
       <label class="drop">
-        <input id="file" type="file" aria-label="Choose a file to pack or restore">
+        <input id="file" type="file" aria-label="Choose a file to compress or restore">
         <svg class="illustration" viewBox="0 0 220 154" aria-hidden="true">
           <g fill="none" stroke="#b4b4b1" stroke-dasharray="3 5">
             <path d="M18 98 120 144 205 100M18 68l92-42 95 44"/>
@@ -73,6 +73,9 @@
           </div>
         </div>
 
+        <label class="toggle" id="directOption" hidden>
+          <input id="direct" type="checkbox"> Save directly to a chosen file
+        </label>
         <dl class="stats">
           <div><dt>Original</dt><dd id="original">—</dd></div>
           <div><dt>Archive</dt><dd id="archive">—</dd></div>
@@ -81,6 +84,7 @@
         <progress id="progress" hidden></progress>
         <div class="actions">
           <span id="status" role="status"></span>
+          <button id="cancel" hidden>Cancel</button>
           <button id="pack" hidden>Compress</button>
           <button id="restore" hidden>Restore</button>
           <a id="save" class="button" download hidden></a>

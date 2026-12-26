@@ -102,7 +102,7 @@ fn stereo(input: &mut (impl Read + Seek)) -> io::Result<bool> {
     let mut header = [0; 5];
     input.read_exact(&mut header)?;
     input.rewind()?;
-    Ok(&header == b"MOUT\x03")
+    Ok(matches!(&header, b"MOUT\x03" | b"MOUT\x04"))
 }
 
 #[cfg(not(target_arch = "wasm32"))]

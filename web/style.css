@@ -74,7 +74,10 @@ button:disabled { cursor: default; opacity: .52 }
 #options { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--rule) }
 .toggle { width: fit-content; cursor: pointer; font-weight: 530; font-size: 15px }
 input, progress { accent-color: #dc4c19 }
-#stereo { margin: 0; height: 18px; width: 18px }
+#directOption { margin-top: 16px }
+#cancel { background: var(--paper) }
+#cancel:hover { background: var(--rule) }
+.toggle input { margin: 0; height: 18px; width: 18px }
 #dimensions p { margin: 12px 0 }
 .fields, .stats { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 20px }
 .fields input { margin-top: 4px; width: 100%; font: inherit; padding: 9px; border: 1px solid #c4c4bc; border-radius: 7px; color: var(--ink) }

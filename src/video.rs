@@ -8,7 +8,8 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 
-const MAGIC: &[u8; 8] = b"MOUT\x03RGB";
+const MAGIC: &[u8; 8] = b"MOUT\x04RGB";
+const LEGACY: &[u8; 8] = b"MOUT\x03RGB";
 const MAX_PAIRS: usize = 1_000_000;
 const GROUP: usize = 4;
 const VIEW_HEADER: usize = 9;
@@ -105,6 +106,7 @@ pub(crate) struct Video<R> {
     file: R,
     offsets: Vec<u64>,
     group: usize,
+    legacy: bool,
     cached: Option<usize>,
     pub bytes_read: u64,
     pair: Vec<u8>,
@@ -118,8 +120,9 @@ impl<R: Read + Seek> Video<R> {
     pub fn open(mut file: R) -> io::Result<Self> {
         let mut buf = vec![0; 32];
         file.read_exact(&mut buf)?;
-        if &buf[..8] != MAGIC {
-            return Err(invalid("expected a MiddleOut v3 stereo archive"));
+        let legacy = &buf[..8] == LEGACY;
+        if !legacy && &buf[..8] != MAGIC {
+            return Err(invalid("expected a MiddleOut stereo archive"));
         }
         let group = le32(&buf[20..]) as usize;
         let spec = VideoSpec {
@@ -156,6 +159,7 @@ impl<R: Read + Seek> Video<R> {
             spec,
             file,
             offsets,
+            legacy,
             group,
             cached: None,
             bytes_read: start as u64,
@@ -179,7 +183,7 @@ impl<R: Read + Seek> Video<R> {
             self.file.read_exact(&mut bytes)?;
             self.bytes_read = self.bytes_read.saturating_add(bytes.len() as u64);
             let previous = (i != key).then_some(&self.pair[..]);
-            self.pair = decode_pair(&bytes, self.spec, i, previous)?;
+            self.pair = decode_pair(&bytes, self.spec, i, previous, self.legacy)?;
             self.cached = Some(i);
         }
         Ok(&self.pair)
@@ -198,6 +202,7 @@ fn decode_pair(
     spec: VideoSpec,
     index: usize,
     prev: Option<&[u8]>,
+    legacy: bool,
 ) -> io::Result<Vec<u8>> {
     let n = spec.pair_size() / 2;
     let mut pair = Vec::with_capacity(n * 2);
@@ -206,7 +211,13 @@ fn decode_pair(
         bytes.read_exact(&mut header)?;
         let mode = header[0];
         let size = le32(&header[1..]) as usize;
-        if mode > 11 || size == 0 || size > n || size > bytes.len() || (mode == 0 && size != n) {
+        if (legacy && mode > 11)
+            || mode > 12
+            || size == 0
+            || size > n
+            || size > bytes.len()
+            || (mode == 0 && size != n)
+        {
             return Err(invalid("invalid view mode or size"));
         }
         let (payload, rest) = bytes.split_at(size);
@@ -217,7 +228,7 @@ fn decode_pair(
             _ => {
                 let kind = mode / 3;
                 let reference = match kind {
-                    1 => None,
+                    1 | 4 => None,
                     2 => Some(
                         &prev.ok_or_else(|| invalid("temporal reference outside group"))?
                             [eye * n..(eye + 1) * n],
@@ -227,9 +238,11 @@ fn decode_pair(
                 };
                 let len = predict::predicted_len(spec.width, spec.height, kind)
                     .ok_or_else(|| invalid("invalid residual length"))?;
-                let residuals = match mode % 3 {
-                    2 => ans::decode(payload, len, spec.width, spec.height)?,
-                    k => codec::decode(payload, len, k == 1, false)?,
+                let residuals = match mode {
+                    5 | 8 | 11 | 12 => {
+                        ans::decode(payload, len, spec.width, spec.height, mode == 12)?
+                    }
+                    k => codec::decode(payload, len, k % 3 == 1, false)?,
                 };
                 predict::inverse(&residuals, spec.width, spec.height, kind, reference)?
             }
@@ -258,7 +271,7 @@ impl Candidate {
     }
 }
 
-const COSTS: [&str; 11] = [
+const COSTS: [&str; 12] = [
     "raw",
     "generic",
     "spatial-mo",
@@ -270,6 +283,7 @@ const COSTS: [&str; 11] = [
     "cross-mo",
     "cross-ans",
     "spatial+cross",
+    "rgb-ans",
 ];
 
 #[derive(Default)]
@@ -316,12 +330,12 @@ fn encode_pair(
             if options.fast {
                 best.consider(
                     3 * kind + 2,
-                    ans::encode(&residual, spec.width, spec.height),
+                    ans::encode(&residual, spec.width, spec.height, false),
                 );
                 continue;
             }
             let (mtf, mo) = codec::encode(&residual);
-            let ans = ans::encode(&residual, spec.width, spec.height);
+            let ans = ans::encode(&residual, spec.width, spec.height, false);
             costs[base] = mo.len();
             costs[base + 1] = ans.len();
             costs[base + 2] =
@@ -331,6 +345,10 @@ fn encode_pair(
             best.consider(3 * kind + u8::from(mtf), mo);
             best.consider(3 * kind + 2, ans);
         }
+        let rgb = predict::forward(raw, spec.width, 4, None);
+        let encoded = ans::encode(&rgb, spec.width, spec.height, true);
+        costs[11] = encoded.len();
+        best.consider(12, encoded);
         for (sum, cost) in out.costs.iter_mut().zip(costs) {
             *sum += VIEW_HEADER + cost;
         }
@@ -368,7 +386,7 @@ pub(crate) fn encode(
     let mut header = spec.header(group);
     let mut offset = prefix_size(spec.frames) as u64;
     out.seek(SeekFrom::Start(offset))?;
-    let mut modes = [0usize; 12];
+    let mut modes = [0usize; 13];
     let stride = spec.pair_size();
     #[cfg(not(target_arch = "wasm32"))]
     let workers = std::thread::available_parallelism()?
@@ -433,7 +451,7 @@ pub(crate) fn encode(
     header.extend(crc32fast::hash(&header).to_le_bytes());
     out.rewind()?;
     out.write_all(&header)?;
-    eprintln!("View counts by mode 0–11 {modes:?}");
+    eprintln!("View counts by mode 0–12 {modes:?}");
     Ok(())
 }
 
@@ -447,7 +465,7 @@ pub fn trial(source: &Path, geometry: (usize, usize, u32)) -> io::Result<()> {
     let starts = [0, (spec.frames - GROUP) / 2, spec.frames - GROUP];
     let mut costs = [prefix_size(3 * GROUP); COSTS.len()];
     let mut total = prefix_size(3 * GROUP);
-    let mut modes = [0; 12];
+    let mut modes = [0; 13];
     let options = Options {
         temporal: true,
         cross: true,
@@ -461,7 +479,7 @@ pub fn trial(source: &Path, geometry: (usize, usize, u32)) -> io::Result<()> {
             let mut raw = vec![0; stride];
             file.read_exact(&mut raw)?;
             let entry = encode_pair(spec, i, &raw, prev.as_deref(), options);
-            if decode_pair(&entry.data, spec, i, prev.as_deref())? != raw {
+            if decode_pair(&entry.data, spec, i, prev.as_deref(), false)? != raw {
                 return Err(invalid("trial did not round trip"));
             }
             for (sum, value) in costs.iter_mut().zip(entry.costs) {

@@ -1,10 +1,104 @@
-# middleout
+# MiddleOut
 
-MiddleOut is a lossless, zero-dependency compressor distributed as one JavaScript file. It combines a Burrows–Wheeler transform (BWT), optional move-to-front (MTF), and binary interpolative coding of symbol positions. The name refers to the middle-first traversal used by the position coder.
+**[Open The Pied Piper Project](https://dnis666.github.io/middleout/)** · [Supported formats](#supported-formats) · [Verified MOV results](#verified-mov-results)
 
-It favors repetitive data. It is not a general replacement for gzip, bzip2, xz, zstd or Brotli: both ratio and speed depend strongly on the input. Compression is synchronous, and random input remains expensive to analyze even when it ultimately falls back to storage.
+MiddleOut creates lossless `.mo` archives and lets you compare two lossless H.264 exports of the same video. The browser app runs the Rust codec locally through WebAssembly. You can use it without installing software, starting a server or uploading your files.
 
-## Install
+## Use the browser app
+
+Open the app in a regular Chrome window. Drop a file onto the page or click **Choose file**. Once **Ready offline** appears, the app can reopen without a network connection.
+
+### Archive and restore a file
+
+1. Click **Compress**. Review the original size, archive size and percentage change. Already compressed files can grow.
+2. Click **Save .mo**. You can move this archive to another device and open it there without the original.
+3. Drop the `.mo` back onto the page. Click **Restore**, then **Save restored file**. The app verifies the length and checksums before offering the restored bytes.
+
+For supported media, use the player to play, pause or seek directly from the archive. **Restore** remains available if playback fails. Where available, **Save directly to a chosen file** lets you select the destination before compression or restoration.
+
+### Compare OFF and ON
+
+1. Choose a supported MOV or MP4 and click **Compare OFF and ON**. Leave space on disk for two temporary exports and both downloads.
+2. Watch the frame counter, then play and seek through each preview. The page reports both complete file sizes and the difference between them.
+3. Select **Download OFF MP4** and **Download ON MP4** before changing files or closing the tab. Both videos play independently of MiddleOut.
+
+The MP4 exports preserve the decoded video frames and copy any AAC audio packets. Choose **Compress** if you need to recover the exact original file, including its container and metadata.
+
+## Supported formats
+
+| Operation | Supported input |
+| --- | --- |
+| Archive and restore | Any file, including text, PDFs, ZIPs, images, videos and files without extensions. The browser and Rust tools read `.mo` versions 1–4. |
+| PCM audio | Little-endian RIFF/WAVE, 16-bit or 24-bit integer PCM, mono or stereo. The codec automatically tries PCM prediction. Other WAV variants use the generic archive path. |
+| Browser playback from `.mo` | Tested with PCM WAV, MP3, MP4 and WebM. The app also recognizes FLAC and Ogg audio. Playback depends on browser codec support. |
+| Raw stereo video | Select **Raw stereo video** before compression for tightly packed RGB24 frames, left view followed by right view. Enter the width and height of one view and the whole-number frame rate to enable playback and seeking. |
+| Browser OFF/ON comparison | Self-contained, unfragmented MOV or MP4 with one H.264 (`avc1`) track and optionally one AAC (`mp4a`) track. Requires WebCodecs and writable private browser storage. |
+
+Video comparison accepts progressive, unrotated video at exactly 30 fps, up to 1280 × 720. Both dimensions must be divisible by 16. Use square pixels and limited-range BT.709 color with 8-bit 4:2:0 sampling. See the [comparison guide](docs/compare.md) for additional limits and reproduction steps.
+
+## Verified MOV results
+
+**ON saved 3,858,577 bytes (3.1582%) versus OFF in the browser.** Both MP4s were larger than the original MOV. The difference between modes was 11.0603 percentage points of the original size.
+
+The test used a 45.3-second H.264 MOV with 1280 × 720 video at 30 fps and 48 kHz stereo AAC. Each size includes all tracks, headers and indexes. Reduction is `100 × (original bytes − output bytes) / original bytes`. Negative values mean the file grew.
+
+| Complete file | Bytes | Reduction vs. original | Video `cmp` | PCM `cmp` |
+| --- | ---: | ---: | ---: | ---: |
+| Original MOV | 34,886,738 | — | — | — |
+| Browser MP4 · OFF | 122,177,455 | −250.2117% | 0 | 0 |
+| Browser MP4 · ON | 118,318,878 | −239.1515% | 0 | 0 |
+| Rust CLI MOV · OFF | 122,179,116 | −250.2165% | 0 | 0 |
+| Rust CLI MOV · ON | 118,320,551 | −239.1562% | 0 | 0 |
+
+Within each pair, OFF uses the normal motion search in [`Encoder::encode_avc`](src/export.rs). ON also evaluates candidates from [`Tile::search`](src/predict.rs). Both modes use the same decoded frames, H.264 settings, AAC packets and muxer. The browser selected 23,115 of 141,545 additional motion vectors. In the native MOV comparison, ON saved 3,858,565 bytes (3.1581%) versus OFF.
+
+The [published build](https://github.com/dnis666/middleout/commit/f92990c9d6ff660d818d7e9b462d7404f4ddca6f) ran in Chrome 159 on macOS. Online and offline downloads matched byte for byte. QuickTime Player 10.5 opened each export independently and played it from the start and after seeking.
+
+FFmpeg 9.0.2 decoded the source and all four exports in software. All 1,359 frames and 2,171,808 float32 PCM samples per channel matched the source exactly. The table shows the exit codes from `cmp` on the raw video and audio. Presentation timing, A/V sync, orientation and color metadata also matched.
+
+Neither mode met the 6,343,043-byte target (81.82% reduction). Browser ON exceeded it by **111,975,835 bytes** and native ON by **111,977,508 bytes**.
+
+## Build the browser app
+
+To host your own copy, run these commands in the checkout and serve the contents of `dist/` over HTTPS.
+
+```sh
+rustup target add wasm32-unknown-unknown
+sh scripts/build-web.sh
+```
+
+The [browser module](web/middleout.js) and [TypeScript declarations](web/middleout.d.ts) expose the archive codec independently of the UI.
+
+## Rust CLI and desktop demo
+
+From this checkout with rustup and the Xcode Command Line Tools on Apple Silicon, install and run the Rust binaries with the following commands.
+
+```sh
+cargo install --locked --path . --features demo
+export PATH="$HOME/.cargo/bin:$PATH"
+middleout pack rehearsal.wav -o rehearsal.mo
+middleout play rehearsal.mo
+middleout unpack rehearsal.mo -o restored.wav
+cmp rehearsal.wav restored.wav
+middleout-demo
+```
+
+The shared Rust library writes v2 archives for ordinary files and v4 for explicitly identified raw stereo footage. The native tools play supported PCM WAV directly from an archive. Use `middleout web stereo.mo --open` for the optional local stereo viewer.
+
+For native MOV export, install `ffmpeg` and `ffprobe` and choose new output paths. Rust encodes the video.
+
+```sh
+middleout export input.mov -o off.mov --middleout off
+middleout export input.mov -o on.mov --middleout on
+```
+
+## JavaScript package
+
+The original zero-dependency JavaScript package reads and writes `.mo` v1. It combines the Burrows–Wheeler transform (BWT), optional move-to-front (MTF) and binary interpolative coding of symbol positions. MiddleOut takes its name from the position coder's middle-first traversal.
+
+The following sections describe the JavaScript package. Both the Rust and JavaScript CLIs use the name `middleout`. Run `node middleout.js` from this checkout to choose JavaScript explicitly.
+
+### Install
 
 ```sh
 npm install @dnisdev666/middleout
@@ -14,7 +108,7 @@ npx @dnisdev666/middleout --help
 
 Requires Node.js 16 or newer; use a maintained Node.js release for production. You can also copy `middleout.js` directly. There are no runtime or development dependencies. Repository tests are configured for Node 16, 18, 20, 22 and 24 on Linux and Windows, and 18–24 on macOS.
 
-## CLI
+### CLI
 
 ```text
 middleout c <file> [out]       compress; default output: <file>.mo
@@ -39,7 +133,7 @@ middleout bench notes.txt
 
 Output replacement requires `--force`. The input cannot also be the output, including a hard-link alias. Results are written to a temporary file in the destination directory, then published using an exclusive hard link or, with `--force`, a rename. This avoids truncating an existing file if compression or writing fails. The destination filesystem must support these operations. Errors go to stderr with exit status 1; help and successful operations return 0.
 
-## Library
+### Library
 
 ```js
 const { compress, decompress } = require('@dnisdev666/middleout');
@@ -59,7 +153,7 @@ Both functions accept a `Buffer` or `Uint8Array` and return a `Uint8Array`. They
 
 The default output limit is a new resource policy, not a format change. Existing large v1 files remain readable with a sufficient explicit limit. Invalid options, malformed input, resource-limit violations and checksum mismatches throw. Whole input and output are held in memory; there is no streaming API.
 
-## Compression pipeline
+### Compression pipeline
 
 1. Split the input into bounded blocks. Blocks of four bytes or fewer are stored directly.
 2. Build the BWT using SA-IS over a unique sentinel. The top-level symbol workspace uses 16-bit entries; suffix indices and recursively named symbols retain 32-bit entries. Uniform blocks have a direct construction that avoids suffix sorting.
@@ -71,7 +165,7 @@ Decompression reverses these steps. Position workspace is sized to the number of
 
 SA-IS is linear, but the position coder repeatedly scans the remaining sequence, up to 255 passes for a byte alphabet. This and MTF make high-entropy inputs costly. There is no speculative incompressibility shortcut: both candidates are compared exactly, preserving compression choices.
 
-## Format v1 and integrity
+### Format v1 and integrity
 
 The writer still emits version 1. The decoder supports files produced by the original implementation, and the original decoder can read new output. No new modes or coding conventions were introduced.
 
@@ -100,7 +194,7 @@ The decoder validates framing before allocating the output, bounds varints and b
 
 CRC-32 detects accidental corruption; it is not authentication and cannot guarantee detection of every modification. An attacker can recompute it. Authenticate files separately when required. Resource limits bound output and block sizes, not wall-clock execution time or total process RSS; use worker/process isolation and a smaller block limit for hostile workloads. Memory also includes the compressed input, output, temporary arrays, runtime and garbage collector. This format is not a substitute for a backup.
 
-## Tests and benchmarks
+### Tests and benchmarks
 
 From a repository checkout:
 
@@ -129,7 +223,7 @@ The default datasets are deterministic uniform bytes, periodic data, repeated UT
 
 For Node codecs, RSS is the worker's high-water mark across warm-up and both operations, including input, runtime and GC. For external codecs, `/usr/bin/time` supplies the maximum child RSS on macOS/Linux when available, otherwise null. Those memory scopes differ and must not be ranked as equivalent. External timing includes process startup and pipe transfers. Compression levels are explicit: gzip 6, bzip2 9, xz 6, zstd 19 and Brotli 11; external xz/zstd compression uses one thread. Avoid other CPU-heavy work while measuring.
 
-## Measured results
+### Measured results
 
 Measured on 2026-11-19, Apple M3, macOS arm64, Node 23.5.0. Baseline: commit `bf3d254` (package 1.0.2). One warm-up and five measured iterations per codec/input, run sequentially. Times below are medians in milliseconds; RSS is MiB. These local results are not performance guarantees. Min/max timing ranges and hashes are retained in the JSONL output.
 

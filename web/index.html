@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f6f5f0">
+  <link rel="icon" href="data:,">
+  <title>MiddleOut · Lossless file compression</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand">
+      <svg viewBox="0 0 40 40" fill="currentColor" aria-hidden="true">
+        <path d="M1 4h9l9 16-9 16H1l9-16Z"/>
+        <path d="M39 4h-9l-9 16 9 16h9l-9-16Z"/>
+      </svg>
+      MiddleOut
+    </div>
+    <span id="offline" role="status">Preparing offline access</span>
+  </header>
+
+  <main>
+    <section class="intro">
+      <h1>Compress files.<br>Keep every byte<span>.</span></h1>
+      <p>Create a lossless <strong>.mo</strong> archive from any file. Open it here to restore the original or play supported audio and video.</p>
+      <div class="privacy">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>
+        Your files stay on this device.
+      </div>
+    </section>
+
+    <section class="workspace" aria-label="Pack or restore">
+      <label class="drop">
+        <input id="file" type="file" aria-label="Choose a file to pack or restore">
+        <svg class="illustration" viewBox="0 0 220 154" aria-hidden="true">
+          <g fill="none" stroke="#b4b4b1" stroke-dasharray="3 5">
+            <path d="M18 98 120 144 205 100M18 68l92-42 95 44"/>
+            <path d="M18 102V66m187 36V66"/>
+          </g>
+          <g stroke="#20201f" stroke-linejoin="round" stroke-width="2">
+            <path fill="#242421" d="m30 93 79-35 80 35v6l-80 37-79-37Z"/>
+            <path fill="#f68050" d="m30 93 79-36 80 36-80 37Z"/>
+            <path fill="#deded9" d="m30 75 79-35 80 35v6l-80 36-79-36Z"/>
+            <path fill="white" d="m30 75 79-36 80 36-80 36Z"/>
+            <path fill="#e6e6e3" d="m30 56 79-35 80 35v6l-80 36-79-36Z"/>
+            <path fill="white" d="m30 56 79-36 80 36-80 36Z"/>
+            <path stroke-linecap="round" d="m55 56 46 21m-34-27 46 21m-34-27 26 12"/>
+            <circle cx="158" cy="37" r="28" fill="#ff7142"/>
+          </g>
+          <path fill="none" stroke="#20201f" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.5" d="M158 23v27m-11-11 11 11 11-11"/>
+        </svg>
+        <span class="drop-title">Drop a file here</span>
+        <span class="selection">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8ZM14 2v6h6M8 13h8m-8 4h5"/></svg>
+          <span><strong id="name"></strong><span id="size"></span></span>
+        </span>
+        <span class="button choose"><span class="initial">Choose file</span><span class="another">Change file</span></span>
+      </label>
+
+      <div id="tools" hidden>
+        <div id="options">
+          <label class="toggle"><input id="stereo" type="checkbox"> Raw stereo video</label>
+          <div id="dimensions" hidden>
+            <p>RGB24, left view followed by right view for each frame. Enter dimensions per view.</p>
+            <div class="fields">
+              <label>Width<input id="width" type="number" min="1" value="1226"></label>
+              <label>Height<input id="height" type="number" min="1" value="370"></label>
+              <label>FPS<input id="fps" type="number" min="1" value="10"></label>
+            </div>
+            <label class="toggle"><input id="fullSearch" type="checkbox"> Try all MiddleOut modes (slower)</label>
+          </div>
+        </div>
+
+        <dl class="stats">
+          <div><dt>Original</dt><dd id="original">—</dd></div>
+          <div><dt>Archive</dt><dd id="archive">—</dd></div>
+          <div><dt>Size change</dt><dd id="change">—</dd></div>
+        </dl>
+        <progress id="progress" hidden></progress>
+        <div class="actions">
+          <span id="status" role="status"></span>
+          <button id="pack" hidden>Compress</button>
+          <button id="restore" hidden>Restore</button>
+          <a id="save" class="button" download hidden></a>
+        </div>
+        <p id="error" role="alert"></p>
+      </div>
+    </section>
+
+    <section id="preview" aria-label="Media playback" hidden>
+      <div id="player" hidden>
+        <div class="views">
+          <figure><figcaption>Left view</figcaption><canvas id="left" aria-label="Left camera"></canvas></figure>
+          <figure><figcaption>Right view</figcaption><canvas id="right" aria-label="Right camera"></canvas></figure>
+        </div>
+        <input type="range" id="seek" aria-label="Seek to frame" min="0" max="0" step="1" value="0">
+        <div class="transport">
+          <button id="play">Play</button>
+          <button id="pause">Pause</button>
+          <span id="frame"></span><span id="time"></span>
+        </div>
+      </div>
+      <video id="media" controls playsinline preload="metadata" tabindex="0" hidden></video>
+      <p id="playbackError" role="alert"></p>
+    </section>
+  </main>
+  <noscript>Enable JavaScript to pack and open files in this browser.</noscript>
+</body>
+</html>

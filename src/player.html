@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MiddleOut · Stereo player</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --accent: #b5f6c4;
+    --muted: #a6adb6;
+    --track: #363c43;
+    font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: #f6f7f8;
+    background: #101215;
+  }
+  * { box-sizing: border-box }
+  body { margin: 0; min-height: 100svh; display: flex; padding: clamp(16px,3.5vw,64px) }
+  main { margin: auto; width: min(100%,2600px); min-width: 0 }
+  header, h1, footer, .transport, .buttons, button, .readout, figcaption, #status {
+    display: flex; align-items: center; gap: 12px;
+  }
+  header, footer, .transport { justify-content: space-between; flex-wrap: wrap }
+  h1 { margin: 0; font-size: 20px; letter-spacing: -.04em; font-weight: 650 }
+  h1 span { color: var(--muted); font-weight: 400; letter-spacing: -.02em }
+  h1 svg { color: var(--accent); width: 34px }
+  #info, .readout, footer { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums }
+  .views { margin: clamp(26px,5vh,60px) 0 18px; display: grid; grid-template-columns: 1fr 1fr; gap: clamp(8px,1vw,20px) }
+  figure { margin: 0; min-width: 0 }
+  figcaption { font-weight: 600; margin-bottom: 12px; gap: 9px }
+  figcaption b {
+    color: var(--accent); font: 600 13px ui-monospace, monospace; background: #24342d;
+    border-radius: 5px; padding: 3px 7px;
+  }
+  canvas { width: 100%; display: block; max-height: 62vh; object-fit: contain; background: #060708; border-radius: 5px }
+  #seek {
+    appearance: none; width: 100%; margin: 0 0 14px; display: block; height: 28px; cursor: pointer;
+    background: linear-gradient(to right, var(--accent) var(--progress,0%), var(--track) 0) center/100% 5px no-repeat;
+  }
+  #seek::-webkit-slider-thumb { appearance: none; background: var(--accent); height: 16px; width: 16px; border-radius: 50% }
+  #seek::-moz-range-thumb { background: var(--accent); height: 16px; width: 16px; border: none; border-radius: 50% }
+  :focus-visible { outline: 2px solid white; outline-offset: 4px }
+  button {
+    font: inherit; font-weight: 600; cursor: pointer; justify-content: center; gap: 8px;
+    min-width: 112px; height: 44px; border: 0; border-radius: 8px; background: var(--accent); color: #122119;
+  }
+  button svg { width: 16px; height: 16px; fill: currentColor }
+  button:hover:enabled { filter: brightness(1.1) }
+  button:disabled { cursor: default; background: #272b30; color: #9aa1aa }
+  .readout { gap: 8px; flex-wrap: wrap }
+  #frame, #time { color: #f6f7f8; font-weight: 550 }
+  #frame { padding-right: 16px; border-right: 1px solid var(--track); margin-right: 8px }
+  footer { margin-top: 24px; border-top: 1px solid #292e33; padding-top: 18px; font-size: 13px }
+  #status { gap: 8px }
+  #status::before { content: ""; display: block; height: 7px; width: 7px; border-radius: 50%; background: currentColor }
+  #status.live { color: var(--accent) }
+  #status.error { color: #ffa493 }
+  kbd { font: inherit; color: #d8dce1; padding: 2px 6px; border-radius: 4px; background: #25292e; margin-right: 3px }
+  kbd:first-child { margin-right: 6px }
+  kbd:nth-child(2) { margin-left: 18px }
+  @media (max-width: 600px) {
+    h1 { font-size: 18px }
+    .readout, #info, figcaption { font-size: 13px }
+    .buttons { width: 100% }
+    button { flex: 1 }
+    .keys { display: none }
+  }
+</style>
+</head>
+<body>
+<main id="player">
+  <header>
+    <h1>
+      <svg viewBox="0 0 34 26" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+        <rect x="2" y="3" width="19" height="20" rx="4"/><rect x="13" y="3" width="19" height="20" rx="4"/>
+      </svg>
+      MiddleOut <span>Stereo player</span>
+    </h1>
+    <div id="info"></div>
+  </header>
+
+  <div class="views">
+    <figure><figcaption><b aria-hidden="true">L</b>Left view</figcaption><canvas id="left" aria-label="Left camera"></canvas></figure>
+    <figure><figcaption><b aria-hidden="true">R</b>Right view</figcaption><canvas id="right" aria-label="Right camera"></canvas></figure>
+  </div>
+
+  <input type="range" id="seek" aria-label="Seek to frame" min="0" max="0" step="1" value="0" disabled>
+  <div class="transport">
+    <div class="buttons">
+      <button id="play" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1 15 8 3 15Z"/></svg>Play</button>
+      <button id="pause" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h4v12H3zm6 0h4v12H9z"/></svg>Pause</button>
+    </div>
+    <div class="readout"><span id="frame">Frame –</span><span id="time">–</span> / <span id="duration">–</span></div>
+  </div>
+  <footer>
+    <span id="status" role="status">Opening archive…</span>
+    <span class="keys"><kbd>Space</kbd> Play / pause <kbd>←</kbd><kbd>→</kbd> Step one frame</span>
+  </footer>
+</main>
+<script type="module">
+'use strict';
+const byId = id => document.getElementById(id);
+const player = byId('player'), seek = byId('seek'), play = byId('play'), pause = byId('pause');
+const status = byId('status');
+let frames, fps, contexts, pixels, shown = -1, session;
+
+function message(text, kind = '') {
+  status.className = kind;
+  status.textContent = text;
+}
+
+function time(index) {
+  const ms = Math.round(1000 * index / fps);
+  const pad = n => String(n).padStart(2, '0');
+  const hours = Math.floor(ms / 3600000);
+  return (frames / fps >= 3600 ? pad(hours) + ':' : '') +
+    pad(Math.floor(ms / 60000) % 60) + ':' + pad(Math.floor(ms / 1000) % 60) + '.' + String(ms % 1000).padStart(3, '0');
+}
+
+function position(index) {
+  seek.value = index;
+  seek.style.setProperty('--progress', (index / Math.max(frames - 1, 1) * 100) + '%');
+  seek.setAttribute('aria-valuetext', 'Frame ' + index + ', ' + time(index));
+}
+
+function draw(index, rgb) {
+  const rgba = pixels.data;
+  let src = 0;
+  for (const ctx of contexts) {
+    for (let dst = 0; dst < rgba.length; dst += 4) {
+      rgba[dst] = rgb[src++];
+      rgba[dst + 1] = rgb[src++];
+      rgba[dst + 2] = rgb[src++];
+    }
+    ctx.putImageData(pixels, 0, 0);
+  }
+  shown = index;
+  position(index);
+  byId('frame').textContent = 'Frame ' + index;
+  byId('time').textContent = time(index);
+  player.dataset.frame = index;
+}
+
+async function get(path, signal) {
+  const response = await fetch(path, {cache: 'no-store', signal});
+  if (!response.ok) throw new Error('Server returned HTTP ' + response.status);
+  return response;
+}
+
+function stop() {
+  if (session) {
+    session.controller.abort();
+    cancelAnimationFrame(session.tick);
+    clearTimeout(session.timer);
+    session = null;
+  }
+  if (shown >= 0) position(shown);
+  play.disabled = shown < 0 || frames === 1;
+  pause.disabled = true;
+  message(shown === frames - 1 ? 'End of video' : 'Paused');
+}
+
+function fail(error) {
+  stop();
+  message(error.message + ' · Check the local server and reload to retry.', 'error');
+}
+
+async function fill(s) {
+  if (s.reading || s.next >= frames || s.queue.length >= 3) return;
+  s.reading = true;
+  try {
+    const index = s.next++;
+    const response = await get('/frame/' + index, s.controller.signal);
+    const rgb = new Uint8Array(await response.arrayBuffer());
+    if (s !== session) return;
+    if (rgb.length !== pixels.data.length / 4 * 6) throw new Error('Incomplete stereo frame ' + index);
+    s.reading = false;
+    s.queue.push({index, rgb});
+    if (!s.tick) s.tick = requestAnimationFrame(now => present(s, now));
+    if (s.playing) fill(s);
+  } catch (error) {
+    if (s === session) fail(error);
+  }
+}
+
+function present(s, now) {
+  if (s !== session) return;
+  s.tick = 0;
+  if (now >= s.due) {
+    const {index, rgb} = s.queue.shift();
+    try { draw(index, rgb); } catch (error) { return fail(error); }
+    if (!s.playing || index === frames - 1) return stop();
+    s.due = Math.max((s.due || now) + 1000 / fps, now + 500 / fps);
+    fill(s);
+  }
+  if (s.queue.length) s.tick = requestAnimationFrame(t => present(s, t));
+}
+
+function start(index, playing, delay = 0) {
+  stop();
+  if (index === shown && !playing) return;
+  position(index);
+  const s = session = {
+    controller: new AbortController(), playing, queue: [], target: index,
+    next: index === shown ? index + 1 : index,
+    due: index === shown ? performance.now() + 1000 / fps : 0,
+  };
+  play.disabled = playing || shown < 0;
+  pause.disabled = !playing;
+  if (playing) message('Playing', 'live');
+  else message('Loading frame ' + index + '…');
+  if (delay) s.timer = setTimeout(() => fill(s), delay);
+  else fill(s);
+}
+
+play.onclick = () => start(shown === frames - 1 ? 0 : Number(seek.value), true);
+pause.onclick = stop;
+seek.oninput = () => start(Number(seek.value), !!session?.playing, 45);
+seek.onchange = () => {
+  const target = Number(seek.value);
+  if (target !== shown && target !== session?.target) start(target, !!session?.playing);
+};
+document.addEventListener('keydown', event => {
+  if (shown < 0 || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.code === 'Space') {
+    event.preventDefault();
+    if (!event.repeat) (session?.playing ? pause : play).click();
+  } else if (event.target !== seek && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+    event.preventDefault();
+    const offset = event.key === 'ArrowRight' ? 1 : -1;
+    start(Math.max(0, Math.min(frames - 1, Number(seek.value) + offset)), !!session?.playing, 45);
+  }
+});
+
+async function openArchive() {
+  const info = await (await get('/info')).json();
+  const {width, height} = info;
+  ({frames, fps} = info);
+  if (![width, height, frames].every(n => Number.isSafeInteger(n) && n > 0) || !Number.isFinite(fps) || fps <= 0)
+    throw new Error('Invalid stereo metadata');
+  contexts = ['left', 'right'].map(id => {
+    const canvas = byId(id);
+    canvas.width = width;
+    canvas.height = height;
+    return canvas.getContext('2d', {alpha: false});
+  });
+  pixels = contexts[0].createImageData(width, height);
+  pixels.data.fill(255);
+  byId('info').textContent = width + ' × ' + height + ' per view  ·  RGB24  ·  ' +
+    Number(fps.toFixed(3)) + ' fps  ·  ' + frames.toLocaleString() + ' frames';
+  byId('duration').textContent = time(frames);
+  seek.max = frames - 1;
+  seek.disabled = frames === 1;
+  start(0, false);
+}
+openArchive().catch(fail);
+</script>
+</body>
+</html>

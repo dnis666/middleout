@@ -19,3 +19,20 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm test
       - run: npm pack --dry-run
+
+  rust:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      - run: cargo build --locked --release --all-features
+      - run: cargo test --locked --release --all-features
+      - run: node scripts/compare-rust.js
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo clippy --locked --target wasm32-unknown-unknown --lib -- -D warnings
+      - run: sh scripts/build-web.sh
+      - run: for file in dist/*.js; do node --input-type=module --check < "$file" || exit 1; done

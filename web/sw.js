@@ -1,7 +1,7 @@
 const scope = self.registration.scope;
 const prefix = 'middleout-assets-' + scope + '-';
 const cacheName = prefix + 'ASSET_DIGEST';
-const assets = ['./','index.html','style.css','app.js','middleout.js','worker.js','middleout.wasm'];
+const assets = ['./','index.html','style.css','app.js','middleout.js','worker.js','middleout.wasm','movie.js','compare.js','logo.png','favicon.svg','manifest.webmanifest'];
 self.addEventListener('install', event => event.waitUntil((async () => {
   const cache = await caches.open(cacheName);
   await cache.addAll(assets.map(name => new Request(new URL(name,scope), {cache:'reload'})));

@@ -14,7 +14,7 @@ const site = new URL(address);
 assert(site.protocol === 'https:' || (site.protocol === 'http:' && site.hostname === '127.0.0.1'));
 assert(site.pathname.endsWith('/') && !site.search && !site.hash && !site.username && !site.password);
 const url = name => new URL(name, site).href;
-const assets = ['', 'index.html', 'app.js', 'style.css', 'middleout.js', 'worker.js', 'middleout.wasm', 'sw.js'];
+const assets = ['', 'index.html', 'app.js', 'style.css', 'middleout.js', 'worker.js', 'middleout.wasm', 'movie.js', 'compare.js', 'logo.png', 'favicon.svg', 'manifest.webmanifest', 'sw.js'];
 const allowed = new Set(assets.map(url));
 const media = href => href.startsWith(url('media/')) && /^[a-f0-9-]{36}$/.test(href.slice(url('media/').length));
 const dest = name => path.resolve(output, name);
@@ -157,6 +157,8 @@ async function playback(page) {
 async function session(phase) {
   const context = await chromium.launchPersistentContext('', {
     executablePath, headless: true, acceptDownloads: true, viewport: { width: 1500, height: 980 },
+    args: site.hostname === '127.0.0.1' && process.env.TEST_SPKI ?
+      ['--ignore-certificate-errors-spki-list=' + process.env.TEST_SPKI] : [],
   });
   const page = context.pages()[0];
   const data = { phase, version: context.browser().version(), requests: [], network: [], media: [], workers: [], errors: [] };

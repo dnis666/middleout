@@ -1,10 +1,10 @@
 :root {
   font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --paper: #f6f5f0;
+  --paper: #f6f6f1;
   --ink: #20211f;
   --muted: #676965;
   --rule: #deded6;
-  --accent: #ff6938;
+  --accent: #0d7064;
   color: var(--ink);
   background: var(--paper);
   -webkit-font-smoothing: antialiased;
@@ -13,50 +13,56 @@
 [hidden], p:empty { display: none !important }
 body { margin: auto; width: min(90%,1200px); min-height: 100svh; display: flex; flex-direction: column }
 h1, p, dl, dd, figure { margin: 0 }
-svg:not(.illustration, .brand svg) {
+svg:not(.illustration) {
   width: 20px; flex-shrink: 0; fill: none; stroke: currentColor;
   stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round;
 }
 .masthead, .brand, #offline, .privacy, .selection, .toggle, .actions, .transport {
   display: flex; align-items: center; gap: 10px;
 }
-.masthead { justify-content: space-between; padding: 28px 0; border-bottom: 1px solid var(--rule) }
-.brand { font-size: 24px; letter-spacing: -.055em; font-weight: 710 }
-.brand svg { width: 36px; color: #f65e2d }
-#offline { font-size: 14px; color: var(--muted); gap: 8px }
+.masthead {
+  justify-content: space-between; padding: 14px 0; color: white;
+  background: var(--accent); box-shadow: 0 0 0 100vmax var(--accent);
+  clip-path: inset(0 -100vmax);
+}
+.brand { font-size: 24px; letter-spacing: -.045em; font-weight: 660; color: inherit; text-decoration: none; gap: 19px }
+.logo { position: relative; flex: none; width: 86px; aspect-ratio: 670 / 650; overflow: hidden }
+.logo img { display: block; position: absolute; height: auto; width: 208.9552%; left: -63.43%; top: -5.38% }
+.brand > span + span { border-left: 1px solid #ffffff54; padding-left: 20px }
+#offline { font-size: 14px; color: #f2fffa; gap: 9px }
 #offline::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #aaa9a5 }
-#offline.ready::before { background: #278257; box-shadow: 0 0 0 4px #27825711 }
+#offline.ready::before { background: #8ce5bc; box-shadow: 0 0 0 4px #8ce5bc22 }
 
 main {
   display: grid; align-items: center; gap: 5%;
   grid-template-columns: 1.06fr 1fr; margin: auto 0; padding: 48px 0 12vh;
 }
 h1 { font-size: clamp(45px,5.35vw,72px); letter-spacing: -.048em; word-spacing: .03em; line-height: 1.04; font-weight: 690 }
-h1 span { color: #f65e2d }
+h1 span { color: var(--accent) }
 .intro p { font-size: clamp(17px,1.4vw,20px); color: #595b57; max-width: 43ch; margin: 26px 0 32px }
 .intro strong { color: var(--ink) }
 .privacy { font-size: 15px; font-weight: 500; gap: 8px }
 .workspace { background: #fff; padding: 14px; border: 1px solid var(--rule); border-radius: 24px; box-shadow: 0 12px 36px #40342109 }
 .drop {
   display: flex; flex-direction: column; justify-content: center; align-items: center;
-  min-height: 405px; padding: 24px 0 42px; border: 2px dashed #d8d7d0; border-radius: 14px;
+  min-height: 405px; padding: 24px 0 42px; border: 2px dashed #89bdb3; background: #f8fcfa; color: var(--accent); border-radius: 14px;
   position: relative; transition: background .15s, border-color .15s;
 }
-.drop:hover, .dragging .drop { background: #fff8f3; border-color: var(--accent) }
+.drop:hover, .dragging .drop { background: #ebf7f2; border-color: var(--accent) }
 #file { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; opacity: 0 }
 .illustration { width: min(220px,65%); margin-bottom: 12px }
 .drop-title { font-weight: 620; font-size: 24px; letter-spacing: -.04em; margin-bottom: 22px }
 .button, button {
   cursor: pointer; padding: 14px 26px; border: none; border-radius: 10px;
   display: inline-flex; align-items: center; justify-content: center;
-  background: var(--accent); color: #1d180e; font-family: inherit;
+  background: var(--accent); color: white; font-family: inherit;
   font-size: 16px; line-height: 1.25; font-weight: 620; text-decoration: none;
 }
-.button:hover, button:hover:enabled { background: #ff8257 }
+.button:hover, button:hover:enabled { background: #08574e }
 button:disabled { cursor: default; opacity: .52 }
-.choose { background: var(--ink); color: white; min-width: 155px }
-.drop:hover .choose { background: #3b3d39 }
-:focus-visible, .drop:focus-within { outline: 3px solid #425bdb; outline-offset: 4px }
+.choose { background: var(--accent); color: white; min-width: 155px }
+.drop:hover .choose { background: #08574e }
+:focus-visible, .drop:focus-within { outline: 3px solid #238f81; outline-offset: 4px }
 .another, .selection { display: none }
 
 .selected main { width: 100%; max-width: 1000px; margin: 0 auto; grid-template-columns: minmax(0,1fr); gap: 22px; padding-top: 34px }
@@ -70,13 +76,13 @@ button:disabled { cursor: default; opacity: .52 }
 .selection > span { min-width: 0 }
 .selection strong { display: block; overflow-wrap: anywhere; font-size: 19px; letter-spacing: -.025em }
 #size, #status, dt, #dimensions { color: var(--muted); font-size: 14px }
-.selection svg { width: 28px !important; color: #d74d21 }
+.selection svg { width: 28px !important; color: var(--accent) }
 #options { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--rule) }
 .toggle { width: fit-content; cursor: pointer; font-weight: 530; font-size: 15px }
-input, progress { accent-color: #dc4c19 }
+input, progress { accent-color: var(--accent) }
 #directOption { margin-top: 16px }
-#cancel { background: var(--paper) }
-#cancel:hover { background: var(--rule) }
+#cancel, #stopCompare { background: var(--paper); color: var(--accent) }
+#cancel:hover, #stopCompare:hover { background: var(--rule) }
 .toggle input { margin: 0; height: 18px; width: 18px }
 #dimensions p { margin: 12px 0 }
 .fields, .stats { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 20px }
@@ -117,8 +123,9 @@ canvas { display: block; background: black; width: 100%; max-height: 55vh; objec
 }
 @media (max-width: 620px) {
   .masthead { padding: 16px 0 }
-  .brand { font-size: 20px; gap: 6px }
-  .brand svg { width: 26px }
+  .brand { font-size: 18px; gap: 11px }
+  .logo { width: 60px }
+  .brand > span + span { padding-left: 11px; max-width: 140px; line-height: 1.1 }
   #offline { font-size: 12px; text-align: right }
   .selected main { padding-top: 20px }
   .selection svg { display: none }
@@ -131,4 +138,36 @@ canvas { display: block; background: black; width: 100%; max-height: 55vh; objec
   #preview { padding: 14px }
   .transport button { min-width: 0; flex: 1 0 35% }
   #frame { margin-left: 0; margin-right: auto }
+}
+
+#movie { margin-top: 22px; padding-top: 22px; border-top: 1px solid var(--rule) }
+h2, h3 { margin: 0; line-height: 1.2; letter-spacing: -.035em }
+h2 { font-size: 23px }
+h3 { font-size: 17px }
+#archiveHeading { margin-bottom: 16px }
+.compare-head { display: flex; align-items: center; gap: 24px; justify-content: space-between }
+.compare-head p, #compareStatus, #vectors { color: var(--muted); font-size: 15px; margin-top: 7px; max-width: 60ch }
+.compare-head button { flex-shrink: 0 }
+#compareProgress { width: 100%; height: 14px; margin-top: 22px; display: block }
+#compareError { color: #a12a14; margin-top: 14px; overflow-wrap: anywhere }
+#comparisonSavings { font-weight: 600; padding: 14px 18px; color: #07594e; background: #e2f5ed; margin: 20px 0; border-radius: 10px }
+.exports { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 24px }
+.exports article { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font-variant-numeric: tabular-nums }
+.exports h3 span { color: var(--accent) }
+.exports video { background: #142422; width: 100%; aspect-ratio: 16/9; border-radius: 10px; margin: 6px 0 }
+.exports strong { font-size: 20px; letter-spacing: -.025em }
+.exports p { color: var(--accent); font-size: 15px; margin: -5px 0 6px }
+.exports p.expanded, #comparisonSavings.expanded { color: #a43a19 }
+#comparisonSavings.expanded { background: #fff2eb }
+.exports .button { width: 100%; gap: 8px; margin-top: auto }
+.exports .button span { opacity: .86; font-size: 12px; border: 1px solid; border-radius: 4px; padding: 1px 4px }
+#vectors { margin-top: 16px; max-width: none }
+@media (max-width: 720px) {
+  .compare-head { flex-direction: column; align-items: stretch; gap: 16px }
+  .exports { grid-template-columns: 1fr }
+}
+@media (max-width: 380px) {
+  .logo { width: 48px }
+  .brand { font-size: 16px }
+  #offline { max-width: 85px; line-height: 1.2 }
 }

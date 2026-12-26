@@ -1,0 +1,13 @@
+{
+  "name": "The Pied Piper Project",
+  "short_name": "Pied Piper",
+  "description": "Compare lossless video exports and create or restore MiddleOut archives locally.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#0d7064",
+  "background_color": "#f6f6f1",
+  "icons": [
+    {"src": "./favicon.svg", "sizes": "any", "type": "image/svg+xml"}
+  ]
+}

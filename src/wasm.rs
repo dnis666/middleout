@@ -1,4 +1,4 @@
-use crate::{archive, restore, stereo, video};
+use crate::{archive, export::Encoder, restore, stereo, video};
 use std::cell::RefCell;
 use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
 
@@ -79,8 +79,70 @@ enum Session {
     Video(video::Video<Handle>),
     Bytes(archive::RangeDecoder<Handle>),
 }
+
+struct Avc {
+    encoder: Encoder,
+    data: Vec<u8>,
+}
+
 thread_local! {
     static OPEN: RefCell<Option<Session>>=const {RefCell::new(None)};
+    static AVC: RefCell<Option<Avc>> = const {RefCell::new(None)};
+}
+
+#[no_mangle]
+pub extern "C" fn avc_start(width: usize, height: usize, frames: usize, motion: u32) -> *mut u8 {
+    avc_close();
+    if motion > 1 {
+        return std::ptr::null_mut();
+    }
+    let Ok(mut encoder) = Encoder::new(width, height, frames, motion == 1) else {
+        return std::ptr::null_mut();
+    };
+    let ptr = encoder.current.as_mut_ptr();
+    AVC.set(Some(Avc {
+        encoder,
+        data: Vec::new(),
+    }));
+    ptr
+}
+
+#[no_mangle]
+pub extern "C" fn avc_frame() -> usize {
+    AVC.with_borrow_mut(|session| {
+        let Some(Avc { encoder, data }) = session else {
+            return 0;
+        };
+        data.clear();
+        if encoder.encode_avc(data).is_err() {
+            data.clear();
+            return 0;
+        }
+        data.len()
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn avc_data() -> *const u8 {
+    AVC.with_borrow(|session| match session {
+        Some(avc) if !avc.data.is_empty() => avc.data.as_ptr(),
+        _ => std::ptr::null(),
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn avc_selected() -> usize {
+    AVC.with_borrow(|session| session.as_ref().map_or(0, |avc| avc.encoder.selected()))
+}
+
+#[no_mangle]
+pub extern "C" fn avc_tried() -> usize {
+    AVC.with_borrow(|session| session.as_ref().map_or(0, |avc| avc.encoder.tried()))
+}
+
+#[no_mangle]
+pub extern "C" fn avc_close() {
+    AVC.set(None);
 }
 
 #[no_mangle]

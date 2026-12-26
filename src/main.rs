@@ -1,5 +1,6 @@
 use middleout::{
-    inspect, pack, pack_stereo, play, serve, trial, unpack, video_info, Sizes, StereoOptions,
+    export_mov, inspect, pack, pack_stereo, play, serve, trial, unpack, video_info, Sizes,
+    StereoOptions,
 };
 use std::env;
 use std::io;
@@ -13,6 +14,7 @@ const USAGE: &str = "Usage:
   middleout trial INPUT --stereo WIDTHxHEIGHT@FPS
   middleout web ARCHIVE [--open]
   middleout unpack ARCHIVE -o OUTPUT
+  middleout export INPUT -o OUTPUT.mov [--middleout on|off]
   middleout play ARCHIVE
   middleout inspect ARCHIVE
 
@@ -36,6 +38,7 @@ fn run() -> io::Result<()> {
         println!("{USAGE}");
         return Ok(());
     }
+    let mut motion = None;
     let mut generic = false;
     let mut geometry = None;
     let mut options = StereoOptions::default();
@@ -43,7 +46,15 @@ fn run() -> io::Result<()> {
     let mut input = None;
     let mut output = None;
     while let Some(arg) = args.next() {
-        if arg == "--generic" && command == "pack" && !generic {
+        if arg == "--middleout" && command == "export" && motion.is_none() {
+            motion = Some(
+                match args.next().and_then(|s| s.into_string().ok()).as_deref() {
+                    Some("on") => true,
+                    Some("off") => false,
+                    _ => return Err(usage()),
+                },
+            );
+        } else if arg == "--generic" && command == "pack" && !generic {
             generic = true;
         } else if arg == "--stereo"
             && (command == "pack" || command == "trial")
@@ -90,6 +101,7 @@ fn run() -> io::Result<()> {
         }),
         (Some("trial"), None) => return trial(&input, geometry.ok_or_else(usage)?),
         (Some("web"), None) => return serve(&input, open),
+        (Some("export"), Some(path)) => return export_mov(&input, &path, motion.unwrap_or(true)),
         (Some("unpack"), Some(path)) => report(unpack(&input, &path)?),
         (Some("play"), None) => return play(&input, &AtomicBool::new(false)),
         (Some("inspect"), None) => {

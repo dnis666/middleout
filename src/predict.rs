@@ -156,6 +156,27 @@ impl Tile {
     }
 }
 
+pub fn temporal_offsets(
+    current: &[u8],
+    previous: &[u8],
+    width: usize,
+) -> io::Result<Vec<(i32, i32)>> {
+    if width == 0
+        || current.is_empty()
+        || current.len() != previous.len()
+        || !current.len().is_multiple_of(width)
+    {
+        return Err(invalid("invalid temporal prediction planes"));
+    }
+    let mut prior = (0, 0);
+    Ok(tiles(width, current.len() / width)
+        .map(|tile| {
+            prior = tile.search(current, previous, 2, prior);
+            (prior.0 as i32, prior.1 as i32)
+        })
+        .collect())
+}
+
 fn cost_change(tile: Tile, other: usize, src: &[u8], reference: &[u8], spatial: &[u8]) -> i32 {
     let bits = |v: u8| (u32::from(v) + 1).ilog2() as i32;
     let mut change = 0;

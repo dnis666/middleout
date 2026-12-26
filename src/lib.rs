@@ -1,11 +1,15 @@
 mod ans;
 mod archive;
+mod export;
 mod predict;
 mod video;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 #[cfg(not(target_arch = "wasm32"))]
 mod web;
+#[cfg(not(target_arch = "wasm32"))]
+pub use export::io::run as export_mov;
+pub use predict::temporal_offsets;
 #[cfg(not(target_arch = "wasm32"))]
 pub use video::{pack_stereo, trial, Options as StereoOptions, VideoSpec};
 #[cfg(not(target_arch = "wasm32"))]
